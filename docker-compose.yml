@@ -1,0 +1,126 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: serverpulse
+      POSTGRES_PASSWORD: serverpulse
+      POSTGRES_DB: serverpulse
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U serverpulse"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://serverpulse:serverpulse@postgres:5432/serverpulse
+      DATABASE_URL_SYNC: postgresql://serverpulse:serverpulse@postgres:5432/serverpulse
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: change-me-in-production-use-a-long-random-string
+      CORS_ORIGINS: http://localhost:5173,http://localhost:3000
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      FROM_EMAIL: ${FROM_EMAIL:-noreply@serverpulse.io}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+    volumes:
+      - ./backend:/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  seed:
+    build: ./backend
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL_SYNC: postgresql://serverpulse:serverpulse@postgres:5432/serverpulse
+      SEED_API_URL: http://backend:8000/health
+      SEED_AGENT_API_URL: http://localhost:8000
+      AGENT_DIR: /agent
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - ./agent:/agent
+    command: python scripts/seed_test_server.py
+    restart: "no"
+
+  celery-worker:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://serverpulse:serverpulse@postgres:5432/serverpulse
+      DATABASE_URL_SYNC: postgresql://serverpulse:serverpulse@postgres:5432/serverpulse
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: change-me-in-production-use-a-long-random-string
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+    command: celery -A app.workers.celery_app worker --loglevel=info
+
+  celery-beat:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://serverpulse:serverpulse@postgres:5432/serverpulse
+      DATABASE_URL_SYNC: postgresql://serverpulse:serverpulse@postgres:5432/serverpulse
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: change-me-in-production-use-a-long-random-string
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+    command: celery -A app.workers.celery_app beat --loglevel=info
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: http://localhost:8000
+      VITE_WS_URL: ws://localhost:8000
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    command: npm run dev -- --host
+
+volumes:
+  postgres_data:
