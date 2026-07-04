@@ -1,11 +1,11 @@
 import { useParams } from 'react-router-dom'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts'
-import { Brain, Cpu, HardDrive, Wifi } from 'lucide-react'
+import { Brain, Cpu, HardDrive } from 'lucide-react'
 import { useState } from 'react'
 import StatusBadge from '../components/StatusBadge'
-import { serversApi, alertsApi, logsApi, aiApi } from '../services/api'
-import type { Server, ServerMetric, Alert, LogEntry, ServerProcess, AIReport } from '../types'
+import { serversApi, alertsApi, aiApi } from '../services/api'
+import type { Server, ServerMetric, Alert, ServerProcess, AIReport } from '../types'
 
 export default function ServerDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -34,13 +34,10 @@ export default function ServerDetailPage() {
 
   const { data: alerts } = useQuery<Alert[]>({
     queryKey: ['server-alerts', id],
-    queryFn: () => alertsApi.list().then(r => r.data.filter(a => a.server_id === id)),
-    enabled: !!id,
-  })
-
-  const { data: logs } = useQuery<LogEntry[]>({
-    queryKey: ['server-logs', id],
-    queryFn: () => logsApi.list({ server_id: id!, limit: '10' }).then(r => r.data),
+    queryFn: async () => {
+      const { data } = await alertsApi.list()
+      return data.filter((alert: Alert) => alert.server_id === id)
+    },
     enabled: !!id,
   })
 

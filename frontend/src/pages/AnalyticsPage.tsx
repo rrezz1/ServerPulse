@@ -57,7 +57,7 @@ export default function AnalyticsPage() {
                 cx="50%"
                 cy="50%"
                 outerRadius={90}
-                label={({ type, count }) => `${type}: ${count}`}
+                label={(props) => `${props.name ?? ''}: ${props.value ?? 0}`}
               >
                 {(analytics?.most_frequent_alerts || []).map((_, i) => (
                   <Cell key={i} fill={COLORS[i % COLORS.length]} />

@@ -4,7 +4,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import StatCard from '../components/StatCard'
 import StatusBadge from '../components/StatusBadge'
 import { dashboardApi, alertsApi, serversApi } from '../services/api'
-import type { DashboardStats, Alert, Server as ServerType } from '../types'
+import type { DashboardStats, Alert, Server as ServerType, ServerMetric } from '../types'
 
 export default function DashboardPage() {
   const { data: stats, isLoading } = useQuery<DashboardStats>({
@@ -27,7 +27,7 @@ export default function DashboardPage() {
 
   const primaryServer = servers?.[0]
 
-  const { data: metrics } = useQuery({
+  const { data: metrics } = useQuery<ServerMetric[]>({
     queryKey: ['dashboard-metrics', primaryServer?.id],
     queryFn: () => serversApi.metrics(primaryServer!.id, '1h').then(r => r.data),
     enabled: !!primaryServer?.id,
